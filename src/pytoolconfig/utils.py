@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextlib
+import re
 import sys
 import types
 import warnings
@@ -66,28 +67,42 @@ def find_config_file(
     return find_config_file(working_directory.parent, filename, bases)
 
 
-def min_py_version(specifier: str) -> tuple[int, int]:
+def _allowed_minor_versions(specifier: str) -> list[int]:
+    """Return the python 3 minor versions allowed by the specifier.
+
+    From 3.4 to the interpreter version or to the highest version mentioned
+    in the specifier, whichever is newer.
+    """
+    parsed = SpecifierSet(specifier)
+    mentioned = [
+        int(match.group(1))
+        for spec in parsed
+        if (match := re.match(r"3\.(\d+)", spec.version))
+    ]
+    last = max([sys.version_info.minor, *mentioned])
+    return [i for i in range(4, last + 1) if parsed.contains(f"3.{i}")]
+
+
+def min_py_version(specifier: str) -> tuple[int, int] | None:
     """Return the minimum python 3 version.
 
-    Between 3.4 and interpreter version.
+    Starting from 3.4. None if the specifier allows no python 3 version.
     """
-    parsed = SpecifierSet(specifier)
-    for i in range(4, sys.version_info.minor):
-        if parsed.contains(f"3.{i}"):
-            return (3, i)
-    return (3, sys.version_info.minor)
+    allowed = _allowed_minor_versions(specifier)
+    return (3, allowed[0]) if allowed else None
 
 
-def max_py_version(specifier: str) -> tuple[int, int]:
+def max_py_version(specifier: str) -> tuple[int, int] | None:
     """Return the maximum python 3 version.
 
-    Between 3.4 and interpreter version.
+    Between 3.4 and interpreter version, unless the specifier only allows
+    newer versions. None if the specifier allows no python 3 version.
     """
-    parsed = SpecifierSet(specifier)
-    for i in range(sys.version_info.minor, 4, -1):
-        if parsed.contains(f"3.{i}"):
-            return (3, i)
-    return (3, 4)  # Please don't cap your project at python3.4
+    allowed = _allowed_minor_versions(specifier)
+    current = [i for i in allowed if i <= sys.version_info.minor]
+    if current:
+        return (3, current[-1])
+    return (3, allowed[-1]) if allowed else None
 
 
 def _str_to_bool(value: str) -> bool:
