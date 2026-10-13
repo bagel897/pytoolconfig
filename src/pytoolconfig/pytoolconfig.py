@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from argparse import SUPPRESS, ArgumentParser
+from argparse import SUPPRESS, ArgumentParser, ArgumentTypeError
 from dataclasses import is_dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Generic, Sequence, TypeVar
@@ -17,7 +17,14 @@ from pytoolconfig.fields import _gather_config_fields
 from pytoolconfig.sources import PyProject, PyTool, Source
 from pytoolconfig.types import ConfigField
 from pytoolconfig.universal_config import UniversalConfig
-from pytoolconfig.utils import _dict_to_dataclass, _recursive_merge
+from pytoolconfig.utils import _dict_to_dataclass, _recursive_merge, _str_to_bool
+
+
+def _parse_bool(value: str) -> bool:
+    try:
+        return _str_to_bool(value)
+    except ValueError as e:
+        raise ArgumentTypeError(str(e)) from e
 
 
 class PyToolConfig(Generic[DataclassT]):
@@ -107,7 +114,7 @@ class PyToolConfig(Generic[DataclassT]):
                     flags = field.command_line
                     self.arg_parser.add_argument(
                         *flags,
-                        type=field._type,
+                        type=_parse_bool if field._type is bool else field._type,
                         help=field.description,
                         default=SUPPRESS,
                         metavar=name,

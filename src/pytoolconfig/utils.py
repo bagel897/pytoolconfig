@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import sys
 import warnings
+from configparser import ConfigParser
 from dataclasses import fields, is_dataclass, replace
 from enum import EnumMeta
 from pathlib import Path
@@ -74,6 +75,15 @@ def max_py_version(specifier: str) -> tuple[int, int]:
         if parsed.contains(f"3.{i}"):
             return (3, i)
     return (3, 4)  # Please don't cap your project at python3.4
+
+
+def _str_to_bool(value: str) -> bool:
+    """Convert a string to a boolean, accepting the same values as configparser."""
+    try:
+        return ConfigParser.BOOLEAN_STATES[value.lower()]
+    except KeyError:
+        message = f"invalid boolean value: {value!r}"
+        raise ValueError(message) from None
 
 
 def parse_dependencies(dependencies: list[str]) -> Generator[Requirement, None, None]:

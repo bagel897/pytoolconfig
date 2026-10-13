@@ -78,6 +78,26 @@ def test_cli(cwd):
     assert result.foo_other == "bar"
 
 
+@dataclass
+class BoolModel:
+    verbose: bool = field(default=False, command_line=("--verbose",))
+
+
+@pytest.mark.parametrize(
+    ("value", "expected"),
+    [("true", True), ("on", True), ("1", True), ("False", False), ("no", False), ("0", False)],
+)
+def test_cli_bool(cwd, value, expected):
+    config = PyToolConfig("bogus", cwd, BoolModel, arg_parser=ArgumentParser())
+    assert config.parse(["--verbose", value]).verbose is expected
+
+
+def test_cli_bool_invalid(cwd):
+    config = PyToolConfig("bogus", cwd, BoolModel, arg_parser=ArgumentParser())
+    with pytest.raises(SystemExit):
+        config.parse(["--verbose", "maybe"])
+
+
 def test_global(cwd):
     if sys.platform != "linux":
         pytest.skip()
