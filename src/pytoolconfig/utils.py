@@ -4,12 +4,24 @@ from __future__ import annotations
 
 import contextlib
 import sys
+import types
 import warnings
 from configparser import ConfigParser
 from dataclasses import fields, is_dataclass, replace
 from enum import EnumMeta
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Dict, Generator, Mapping, TypeVar, get_type_hints
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    Dict,
+    Generator,
+    Mapping,
+    TypeVar,
+    Union,
+    get_args,
+    get_origin,
+    get_type_hints,
+)
 
 from packaging.requirements import Requirement
 from packaging.specifiers import SpecifierSet
@@ -136,6 +148,17 @@ def assert_mapping(obj: JSON) -> TypeGuard[JSON_DICT]:
     return True
 
 
+_UNION_TYPES = (Union, getattr(types, "UnionType", Union))
+
+
+def _unwrap_optional(keytype: Any) -> Any:
+    if get_origin(keytype) in _UNION_TYPES:
+        args = [arg for arg in get_args(keytype) if arg is not type(None)]
+        if len(args) == 1:
+            return args[0]
+    return keytype
+
+
 def _convert_value(key_name: str, keytype: Any, value: Any) -> Any:
     """Convert a value read from a source to the type of its field.
 
@@ -150,6 +173,16 @@ def _convert_value(key_name: str, keytype: Any, value: Any) -> Any:
             warnings.warn(
                 f"{value} is not a valid option for {key_name}, skipping."
                 f"Valid options are: {','.join(map(_format_enum, valid))}.",
+                stacklevel=1,
+            )
+            raise
+    keytype = _unwrap_optional(keytype)
+    if isinstance(value, str) and keytype in (bool, int, float):
+        try:
+            return _str_to_bool(value) if keytype is bool else keytype(value)
+        except ValueError:
+            warnings.warn(
+                f"{value} is not a valid {keytype.__name__} for {key_name}, skipping.",
                 stacklevel=1,
             )
             raise

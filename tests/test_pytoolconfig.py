@@ -2,11 +2,11 @@ import os
 import sys
 from argparse import ArgumentParser
 from dataclasses import dataclass, fields
-from typing import Tuple
+from typing import Optional, Tuple
 
 import pytest
 from pytoolconfig import PyToolConfig, UniversalKey, field
-from pytoolconfig.sources import IniConfig
+from pytoolconfig.sources import IniConfig, SetupConfig
 from pytoolconfig.universal_config import UniversalConfig
 
 
@@ -96,6 +96,42 @@ def test_cli_bool_invalid(cwd):
     config = PyToolConfig("bogus", cwd, BoolModel, arg_parser=ArgumentParser())
     with pytest.raises(SystemExit):
         config.parse(["--verbose", "maybe"])
+
+
+@dataclass
+class TypedModel:
+    flag: bool = True
+    count: int = 0
+    ratio: float = 0.0
+    limit: Optional[int] = None
+
+
+@pytest.mark.parametrize("fall_through", [False, True])
+def test_ini_types(tmp_path, fall_through):
+    (tmp_path / "setup.cfg").write_text(
+        "[typed]\nflag = false\ncount = 3\nratio = 0.5\nlimit = 10\n",
+    )
+    config = PyToolConfig(
+        "typed",
+        tmp_path,
+        TypedModel,
+        custom_sources=[SetupConfig(tmp_path, "typed")],
+        fall_through=fall_through,
+    )
+    assert config.parse() == TypedModel(flag=False, count=3, ratio=0.5, limit=10)
+
+
+def test_ini_invalid(tmp_path):
+    (tmp_path / "setup.cfg").write_text("[typed]\ncount = many\n")
+    config = PyToolConfig(
+        "typed",
+        tmp_path,
+        TypedModel,
+        custom_sources=[SetupConfig(tmp_path, "typed")],
+    )
+    with pytest.warns(UserWarning, match="not a valid int for count"):
+        result = config.parse()
+    assert result.count == 0
 
 
 def test_global(cwd):
