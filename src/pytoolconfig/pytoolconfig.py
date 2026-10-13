@@ -132,6 +132,6 @@ class PyToolConfig(Generic[DataclassT]):
         else:
             for source in self.sources:
                 parsed = source.parse()
-                if parsed:
+                if parsed is not None:
                     return _dict_to_dataclass(self.model, parsed)
         return configuration

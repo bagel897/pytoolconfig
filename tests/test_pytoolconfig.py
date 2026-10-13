@@ -157,6 +157,17 @@ def test_universal_cli_precedence(tmp_path):
     assert config.parse(["--line-length", "120"]).line_length == 120
 
 
+def test_empty_table(cwd, tmp_path):
+    (tmp_path / "pyproject.toml").write_text("[tool.bogus]\n")
+    config = PyToolConfig(
+        "bogus",
+        tmp_path,
+        NestedModel,
+        custom_sources=[IniConfig(cwd, "test_config.ini", "bogus")],
+    )
+    assert config.parse() == NestedModel()
+
+
 def test_global(cwd):
     if sys.platform != "linux":
         pytest.skip()
