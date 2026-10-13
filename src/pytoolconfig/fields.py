@@ -8,6 +8,7 @@ from dataclasses import fields
 from typing import TYPE_CHECKING, Any, Callable, TypeVar, overload
 
 from .types import ConfigField, UniversalKey
+from .utils import _field_types
 
 if TYPE_CHECKING:
     from _typeshed import DataclassInstance
@@ -93,6 +94,7 @@ def _gather_config_fields(
 ) -> dict[str, ConfigField]:
     # First try PyToolConfig Annotated Fields
     result = {}
+    field_types = _field_types(model)
     for dataclass_field in fields(model):
         if dataclass_field.init:
             if _METADATA_KEY in dataclass_field.metadata:
@@ -101,7 +103,7 @@ def _gather_config_fields(
                 result[dataclass_field.name] = ConfigField(
                     _default=dataclass_field.default,
                 )
-            result[dataclass_field.name]._type = dataclass_field.type
+            result[dataclass_field.name]._type = field_types[dataclass_field.name]
     # Then use pydantic annotated fields
     if hasattr(model, "__pydantic_model__"):
         for pydantic_field in model.__pydantic_model__.__fields__.values():

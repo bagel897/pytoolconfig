@@ -4,10 +4,10 @@ from __future__ import annotations
 
 import sys
 import warnings
-from dataclasses import Field, fields, is_dataclass, replace
+from dataclasses import fields, is_dataclass, replace
 from enum import EnumMeta
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Dict, Generator, Mapping, TypeVar
+from typing import TYPE_CHECKING, Any, Dict, Generator, Mapping, TypeVar, get_type_hints
 
 from packaging.requirements import Requirement
 from packaging.specifiers import SpecifierSet
@@ -85,18 +85,30 @@ def parse_dependencies(dependencies: list[str]) -> Generator[Requirement, None, 
 T = TypeVar("T", bound="DataclassInstance")
 
 
-def _subtables(
-    dataclass_fields: dict[str, Field],
-) -> dict[str, type[DataclassInstance]]:
+def _subtables(field_types: dict[str, Any]) -> dict[str, type[Any]]:
     return {
-        name: field.type
-        for name, field in dataclass_fields.items()
-        if is_dataclass(field.type)
+        name: field_type
+        for name, field_type in field_types.items()
+        if is_dataclass(field_type)
     }
 
 
-def _fields(dataclass: DataclassInstance | type[DataclassInstance]) -> dict[str, Field]:
-    return {field.name: field for field in fields(dataclass) if field.init}
+def _field_types(
+    dataclass: DataclassInstance | type[DataclassInstance],
+) -> dict[str, Any]:
+    """Return the type of each init field, resolving postponed annotations."""
+    cls = dataclass if isinstance(dataclass, type) else type(dataclass)
+    try:
+        hints = get_type_hints(cls)
+    except (NameError, TypeError):
+        hints = {}
+    return {
+        field.name: hints.get(field.name, field.type)
+        if isinstance(field.type, str)
+        else field.type
+        for field in fields(dataclass)
+        if field.init
+    }
 
 
 def _format_enum(option: Any) -> str:
@@ -115,7 +127,7 @@ def assert_mapping(obj: JSON) -> TypeGuard[JSON_DICT]:
 
 def _dict_to_dataclass(dataclass: type[T], dictionary: JSON_DICT) -> T:
     filtered_arg_dict: dict[str, Any] = {}
-    dataclass_fields = _fields(dataclass)
+    dataclass_fields = _field_types(dataclass)
     sub_tables = _subtables(dataclass_fields)
     for key_name, value in dictionary.items():
         if key_name in sub_tables:
@@ -123,7 +135,7 @@ def _dict_to_dataclass(dataclass: type[T], dictionary: JSON_DICT) -> T:
             if assert_mapping(value):
                 filtered_arg_dict[key_name] = _dict_to_dataclass(sub_table, value)
         elif key_name in dataclass_fields:
-            keytype = dataclass_fields[key_name].type
+            keytype = dataclass_fields[key_name]
             if isinstance(keytype, EnumMeta):
                 try:
                     filtered_arg_dict[key_name] = keytype(value)
@@ -142,7 +154,7 @@ def _dict_to_dataclass(dataclass: type[T], dictionary: JSON_DICT) -> T:
 def _recursive_merge(dataclass: T, dictionary: JSON_DICT) -> T:
     """Overwrite every value specified in dictionary on the dataclass."""
     filtered_arg_dict: dict[str, Any] = {}
-    dataclass_fields = _fields(dataclass)
+    dataclass_fields = _field_types(dataclass)
     sub_tables = _subtables(dataclass_fields)
     for key_name, value in dictionary.items():
         if key_name in sub_tables:
