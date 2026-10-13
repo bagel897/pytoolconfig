@@ -134,6 +134,29 @@ def test_ini_invalid(tmp_path):
     assert result.count == 0
 
 
+@dataclass
+class UniversalCliModel:
+    line_length: int = field(
+        default=80,
+        command_line=("--line-length",),
+        universal_config=UniversalKey.max_line_length,
+    )
+
+
+def test_universal_cli_precedence(tmp_path):
+    (tmp_path / "pyproject.toml").write_text(
+        "[tool.pytoolconfig]\nmax_line_length = 100\n",
+    )
+    config = PyToolConfig(
+        "universal",
+        tmp_path,
+        UniversalCliModel,
+        arg_parser=ArgumentParser(),
+    )
+    assert config.parse().line_length == 100
+    assert config.parse(["--line-length", "120"]).line_length == 120
+
+
 def test_global(cwd):
     if sys.platform != "linux":
         pytest.skip()

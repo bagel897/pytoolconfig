@@ -90,12 +90,6 @@ class PyToolConfig(Generic[DataclassT]):
         configuration = self._parse_sources()
         assert isinstance(self.sources[0], PyProject)
         universal: UniversalConfig = self.sources[0].universalconfig()
-        if self.arg_parser:
-            if args is None:
-                args = []
-            parsed = self.arg_parser.parse_args(args)
-            for name, value in parsed._get_kwargs():
-                setattr(configuration, name, value)
         for name, field in self._config_fields.items():
             if field.universal_config:
                 universal_value = vars(universal)[field.universal_config.name]
@@ -105,6 +99,12 @@ class PyToolConfig(Generic[DataclassT]):
                         name,
                         universal_value,
                     )
+        if self.arg_parser:
+            if args is None:
+                args = []
+            parsed = self.arg_parser.parse_args(args)
+            for name, value in parsed._get_kwargs():
+                setattr(configuration, name, value)
         return configuration
 
     def _setup_arg_parser(self) -> None:
