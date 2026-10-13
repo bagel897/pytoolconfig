@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import sys
 import warnings
 from configparser import ConfigParser
@@ -135,6 +136,26 @@ def assert_mapping(obj: JSON) -> TypeGuard[JSON_DICT]:
     return True
 
 
+def _convert_value(key_name: str, keytype: Any, value: Any) -> Any:
+    """Convert a value read from a source to the type of its field.
+
+    Raises:
+        ValueError: if the value is not valid for the field.
+    """
+    if isinstance(keytype, EnumMeta):
+        try:
+            return keytype(value)
+        except ValueError:
+            valid = set(keytype._value2member_map_.keys())
+            warnings.warn(
+                f"{value} is not a valid option for {key_name}, skipping."
+                f"Valid options are: {','.join(map(_format_enum, valid))}.",
+                stacklevel=1,
+            )
+            raise
+    return value
+
+
 def _dict_to_dataclass(dataclass: type[T], dictionary: JSON_DICT) -> T:
     filtered_arg_dict: dict[str, Any] = {}
     dataclass_fields = _field_types(dataclass)
@@ -145,19 +166,12 @@ def _dict_to_dataclass(dataclass: type[T], dictionary: JSON_DICT) -> T:
             if assert_mapping(value):
                 filtered_arg_dict[key_name] = _dict_to_dataclass(sub_table, value)
         elif key_name in dataclass_fields:
-            keytype = dataclass_fields[key_name]
-            if isinstance(keytype, EnumMeta):
-                try:
-                    filtered_arg_dict[key_name] = keytype(value)
-                except ValueError:
-                    valid = set(keytype._value2member_map_.keys())
-                    warnings.warn(
-                        f"{value} is not a valid option for {key_name}, skipping."
-                        f"Valid options are: {','.join(map(_format_enum, valid))}.",
-                        stacklevel=1,
-                    )
-            else:
-                filtered_arg_dict[key_name] = value
+            with contextlib.suppress(ValueError):
+                filtered_arg_dict[key_name] = _convert_value(
+                    key_name,
+                    dataclass_fields[key_name],
+                    value,
+                )
     return dataclass(**filtered_arg_dict)
 
 
@@ -172,5 +186,10 @@ def _recursive_merge(dataclass: T, dictionary: JSON_DICT) -> T:
             assert isinstance(value, Mapping)
             filtered_arg_dict[key_name] = _recursive_merge(sub_table, value)
         elif key_name in dataclass_fields:
-            filtered_arg_dict[key_name] = value
+            with contextlib.suppress(ValueError):
+                filtered_arg_dict[key_name] = _convert_value(
+                    key_name,
+                    dataclass_fields[key_name],
+                    value,
+                )
     return replace(dataclass, **filtered_arg_dict)

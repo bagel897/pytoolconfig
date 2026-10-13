@@ -38,6 +38,14 @@ def test_subtable_and_enum(tmp_path):
     assert result.subtool == SubTool(x=5)
 
 
+def test_fall_through(tmp_path):
+    _write_config(tmp_path)
+    config = PyToolConfig("postponed", tmp_path, PostponedModel, fall_through=True)
+    result = config.parse()
+    assert result.mode is Mode.FAST
+    assert result.subtool == SubTool(x=5)
+
+
 def test_cli(tmp_path):
     config = PyToolConfig(
         "postponed",
