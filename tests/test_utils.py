@@ -1,6 +1,7 @@
 from types import SimpleNamespace
 
 import pytest
+
 from pytoolconfig import utils
 from pytoolconfig.utils import (
     find_config_file,

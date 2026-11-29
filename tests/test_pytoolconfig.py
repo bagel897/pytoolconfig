@@ -5,6 +5,7 @@ from dataclasses import dataclass, fields
 from typing import Optional, Tuple
 
 import pytest
+
 from pytoolconfig import PyToolConfig, UniversalKey, field
 from pytoolconfig.sources import IniConfig, SetupConfig
 from pytoolconfig.universal_config import UniversalConfig
@@ -85,7 +86,14 @@ class BoolModel:
 
 @pytest.mark.parametrize(
     ("value", "expected"),
-    [("true", True), ("on", True), ("1", True), ("False", False), ("no", False), ("0", False)],
+    [
+        ("true", True),
+        ("on", True),
+        ("1", True),
+        ("False", False),
+        ("no", False),
+        ("0", False),
+    ],
 )
 def test_cli_bool(cwd, value, expected):
     config = PyToolConfig("bogus", cwd, BoolModel, arg_parser=ArgumentParser())
@@ -153,8 +161,9 @@ def test_universal_cli_precedence(tmp_path):
         UniversalCliModel,
         arg_parser=ArgumentParser(),
     )
-    assert config.parse().line_length == 100
-    assert config.parse(["--line-length", "120"]).line_length == 120
+    default, override = 100, 120
+    assert config.parse().line_length == default
+    assert config.parse(["--line-length", str(override)]).line_length == override
 
 
 def test_empty_table(cwd, tmp_path):

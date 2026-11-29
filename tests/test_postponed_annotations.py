@@ -25,7 +25,7 @@ class PostponedModel:
     n: int = field(1, command_line=("--n",))
 
 
-def _write_config(tmp_path):
+def _write_config(tmp_path) -> None:
     (tmp_path / "pyproject.toml").write_text(
         '[tool.postponed]\nmode = "fast"\n[tool.postponed.subtool]\nx = 5\n',
     )
@@ -53,7 +53,8 @@ def test_cli(tmp_path):
         PostponedModel,
         arg_parser=ArgumentParser(),
     )
-    assert config.parse(["--n", "7"]).n == 7
+    n = 7
+    assert config.parse(["--n", str(n)]).n == n
 
 
 def test_documentation():
