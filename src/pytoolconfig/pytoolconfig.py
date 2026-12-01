@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from argparse import SUPPRESS, ArgumentParser
+from argparse import SUPPRESS, ArgumentParser, ArgumentTypeError
 from dataclasses import is_dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Generic, Sequence, TypeVar
@@ -17,7 +17,14 @@ from pytoolconfig.fields import _gather_config_fields
 from pytoolconfig.sources import PyProject, PyTool, Source
 from pytoolconfig.types import ConfigField
 from pytoolconfig.universal_config import UniversalConfig
-from pytoolconfig.utils import _dict_to_dataclass, _recursive_merge
+from pytoolconfig.utils import _dict_to_dataclass, _recursive_merge, _str_to_bool
+
+
+def _parse_bool(value: str) -> bool:
+    try:
+        return _str_to_bool(value)
+    except ValueError as e:
+        raise ArgumentTypeError(str(e)) from e
 
 
 class PyToolConfig(Generic[DataclassT]):
@@ -83,12 +90,6 @@ class PyToolConfig(Generic[DataclassT]):
         configuration = self._parse_sources()
         assert isinstance(self.sources[0], PyProject)
         universal: UniversalConfig = self.sources[0].universalconfig()
-        if self.arg_parser:
-            if args is None:
-                args = []
-            parsed = self.arg_parser.parse_args(args)
-            for name, value in parsed._get_kwargs():
-                setattr(configuration, name, value)
         for name, field in self._config_fields.items():
             if field.universal_config:
                 universal_value = vars(universal)[field.universal_config.name]
@@ -98,6 +99,12 @@ class PyToolConfig(Generic[DataclassT]):
                         name,
                         universal_value,
                     )
+        if self.arg_parser:
+            if args is None:
+                args = []
+            parsed = self.arg_parser.parse_args(args)
+            for name, value in parsed._get_kwargs():
+                setattr(configuration, name, value)
         return configuration
 
     def _setup_arg_parser(self) -> None:
@@ -107,7 +114,7 @@ class PyToolConfig(Generic[DataclassT]):
                     flags = field.command_line
                     self.arg_parser.add_argument(
                         *flags,
-                        type=field._type,
+                        type=_parse_bool if field._type is bool else field._type,
                         help=field.description,
                         default=SUPPRESS,
                         metavar=name,
@@ -125,6 +132,6 @@ class PyToolConfig(Generic[DataclassT]):
         else:
             for source in self.sources:
                 parsed = source.parse()
-                if parsed:
+                if parsed is not None:
                     return _dict_to_dataclass(self.model, parsed)
         return configuration
