@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import is_dataclass
 from typing import TYPE_CHECKING, Any, Generator
 
@@ -32,6 +33,19 @@ def _type_to_str(type_to_print: type[Any]) -> str | None:
         except AttributeError:
             return str(type_to_print)
     return str(type_to_print).replace("typing.", "")
+
+
+_RST_ESCAPE_RE = re.compile(r"([\\*`_|])")
+
+
+def _format_default(default: Any, tablefmt: str) -> Any:
+    """Format a field default value for the target table format."""
+    if default is None or tablefmt != "rst":
+        return default
+    text = re.sub(r"[\r\n]+", " ", str(default))
+    if not text or text != text.strip() or set(text) == {"`"} or "``" in text:
+        return _RST_ESCAPE_RE.sub(r"\\\1", text)
+    return f"``{text}``"
 
 
 def _subtables(model: type[DataclassInstance]) -> dict[str, type[DataclassInstance]]:
@@ -67,6 +81,7 @@ def _generate_table(
                 universal_key = _gather_config_fields(UniversalConfig)[key.name]
                 row[1] = universal_key.description
                 row[3] = universal_key._default
+            row[3] = _format_default(row[3], tablefmt)
             if command_line:
                 cli_doc = field.command_line
                 if cli_doc is not None:
